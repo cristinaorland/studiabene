@@ -9,7 +9,7 @@
 <meta name="description" content="StudiaBene: pianificatore di studio gratuito per verifiche, interrogazioni ed esami di scuola e università. Funziona nel browser, senza account: i tuoi dati restano sul tuo dispositivo.">
 <meta name="theme-color" content="#4a2b9b">
 <link rel="preload" href="fonts/lexend-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="fonts/lexend.css">
+<link rel="stylesheet" href="fonts/lexend.css?v=2">
 <style>
 :root{color-scheme:light dark;
 --bg:light-dark(#f8f7fd,#14131b);--surf:light-dark(#ecedf7,#1f1e2b);--surf2:light-dark(#e0e2f1,#2a2939);--line:light-dark(#cfd1e4,#3a3950);
@@ -145,8 +145,8 @@ footer{color:var(--mute);font-size:14px}
 <main id="app"><div class="band"><div class="wrap"><p>Caricamento del piano…</p></div></div></main>
 <footer class="sitefoot"><div class="wrap"><p>StudiaBene funziona tutto nel tuo browser: nessun account, nessun dato inviato a noi. <a href="privacy.html">Informativa privacy</a></p></div></footer>
 <div id="toast" class="toast" hidden role="status"></div>
-<script src="engine.js"></script>
-<script src="sample.js"></script>
+<script src="engine.js?v=2"></script>
+<script src="sample.js?v=2"></script>
 <script>
 {
 const E = window.Engine;
@@ -284,6 +284,10 @@ function doneForm(p, d) {
     <button data-act="confirmDone" data-d="${d}" data-id="${esc(p.id)}">Salva</button><button class="ghost" data-act="cancelDone">Annulla</button></div>`;
 }
 
+// Se il browser ha ancora in memoria un engine.js vecchio, completa le funzioni mancanti invece di bloccarsi.
+if (!E.testOf) E.testOf = e => { const t = e && e.test; return t === 'esame' || t === 'verifica' || t === 'interrogazione' ? t : (e && e.kind === 'scuola' ? 'verifica' : 'esame'); };
+if (!E.cfuBased) E.cfuBased = e => e.kind === 'uni' && E.testOf(e) === 'esame' && +e.cfu > 0;
+if (!E.simLabel) E.simLabel = e => ({ esame: "Simulazione d'esame", verifica: 'Verifica di prova', interrogazione: 'Interrogazione simulata' })[E.testOf(e)];
 // ---------- parole per tipo di prova (esame, verifica, interrogazione) ----------
 const TESTW = { esame: ['esame', 'esami', false, 'Esame'], verifica: ['verifica', 'verifiche', true, 'Verifica'], interrogazione: ['interrogazione', 'interrogazioni', true, 'Interr.'] };
 function vocOf(n, pl, f, short) {

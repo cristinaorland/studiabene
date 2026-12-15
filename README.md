@@ -17,6 +17,7 @@ Pianificatore di studio per verifiche ed esami di scuola e università. Gli dici
 | `index.html` | Interfaccia completa |
 | `engine.js` | Motore di calcolo del piano |
 | `sample.js` | Dati di esempio |
+| `presets.js` | Esami frequenti: struttura ufficiale e fonti (da ricontrollare almeno una volta l'anno) |
 | `privacy.html` | Informativa privacy |
 | `favicon.svg`, `apple-touch-icon.png` | Icone |
 | `fonts/` | Carattere Lexend (SIL Open Font License 1.1, vedi `fonts/OFL.txt`) |

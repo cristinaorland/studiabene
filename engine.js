@@ -112,8 +112,19 @@
       let mpp = K.minPerPage[diff - 1] * (m.kind === 'appunti' && m.others ? K.othersNotes : 1) * (m.kind === 'slide' ? K.slide[m.slideType || 'complete'] : 1);
       const isS = m.kind === 'slide', step = isS ? K.chunkSlides : K.chunkPages;
       const chs = (m.chapters || []).filter(c => +c.pages > 0);
+      const prog = (exam.program || []).filter(x => x && String(x.name || '').trim());
       if (chs.length) chs.forEach(c => out.push({ id: m.id + '.' + c.id, name: c.name, mat: m.title, pages: +c.pages, mpp, weight: c.weight || 'media' }));
-      else {
+      else if (prog.length && +m.pages > 0) {
+        // Programma dell'esame: le pagine del materiale si dividono tra gli argomenti in base al peso (alta 3, media 2, bassa 1).
+        const W = { alta: 3, media: 2, bassa: 1 }, tot = prog.reduce((a, x) => a + (W[x.weight] || 2), 0);
+        prog.forEach(x => {
+          const P = Math.max(1, Math.round(+m.pages * (W[x.weight] || 2) / tot)), n = Math.ceil(P / step);
+          for (let k = 0; k < n; k++) {
+            const pg = k < n - 1 ? step : P - step * (n - 1);
+            out.push({ id: m.id + '.' + x.id + (n > 1 ? '.' + (k + 1) : ''), name: x.name + (n > 1 ? ' (' + (k + 1) + '/' + n + ')' : ''), mat: m.title, pages: pg, mpp, weight: x.weight || 'media' });
+          }
+        });
+      } else {
         const P = +m.pages || 0;
         for (let p = 1; p <= P; p += step) {
           const q = Math.min(P, p + step - 1);

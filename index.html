@@ -145,8 +145,9 @@ footer{color:var(--mute);font-size:14px}
 <main id="app"><div class="band"><div class="wrap"><p>Caricamento del piano…</p></div></div></main>
 <footer class="sitefoot"><div class="wrap"><p>StudiaBene funziona tutto nel tuo browser: nessun account, nessun dato inviato a noi. <a href="privacy.html">Informativa privacy</a></p></div></footer>
 <div id="toast" class="toast" hidden role="status"></div>
-<script src="engine.js?v=2"></script>
-<script src="sample.js?v=2"></script>
+<script src="engine.js?v=3"></script>
+<script src="sample.js?v=3"></script>
+<script src="presets.js?v=3"></script>
 <script>
 {
 const E = window.Engine;
@@ -301,6 +302,37 @@ function voc(e) { const t = E.testOf(e), w = TESTW[t]; return Object.assign(vocO
 function vocAll() { const ts = [...new Set(((S && S.exams) || []).map(E.testOf))]; return ts.length === 1 ? voc({ test: ts[0] }) : vocOf('prova', 'prove', true, 'Prova'); }
 const TEST_OPTS = [['esame', 'Esame'], ['verifica', 'Verifica'], ['interrogazione', 'Interrogazione']];
 
+// ---------- esami frequenti (presets.js) e programma ----------
+const PRE = window.PRESETS || [];
+const PRE_GROUPS = ['Lingue', 'Università', 'Professioni', 'Informatica'];
+const presetOf = e => PRE.find(p => p.id === (e && e.preset));
+const presetProgram = p => p.program.map(([name, weight]) => ({ id: 'p' + uid(), name, weight }));
+function applyPreset(e, id) {
+  const old = presetOf(e); e.preset = id || ''; const p = presetOf(e);
+  if (p) { e.name = p.name; e.test = 'esame'; e.program = presetProgram(p); }
+  else if (old) { if (e.name === old.name) e.name = ''; e.program = []; }
+}
+function presetSelect(id, attr, e) {
+  return `<select id="${id}" ${attr}><option value="">Altro: scrivo io il nome</option>${PRE_GROUPS.map(g => `<optgroup label="${g}">${PRE.filter(p => p.area === g).map(p => `<option value="${p.id}" ${e.preset === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</optgroup>`).join('')}</select>`;
+}
+const fullDate = s => { const d = E.pd(s); return d.getDate() + ' ' + MESI[d.getMonth()] + ' ' + d.getFullYear(); };
+function presetInfo(e) {
+  const p = presetOf(e); if (!p) return '';
+  return `<p class="small mute" style="margin:6px 0 12px">${esc(p.note)} <a href="${p.source}" target="_blank" rel="noopener">Fonte</a> controllata il ${fullDate(p.checked)}. È un punto di partenza: controlla il bando o il sito ufficiale e modifica il programma se serve.</p>`;
+}
+let progEditing = null;
+function programBlock(e, i) {
+  const prog = e.program || [], p = presetOf(e), W = { alta: 'Alta', media: 'Media', bassa: 'Bassa' };
+  const head = `<div class="lab" style="margin-top:14px"><h3 style="margin:0">Programma</h3>${help('program')}`;
+  const btn = `<div class="row" style="margin-top:10px"><button class="${progEditing === e.id ? '' : 'pri'}" data-act="progEdit" data-id="${e.id}" aria-expanded="${progEditing === e.id}">${progEditing === e.id ? 'Fatto' : 'Modifica programma'}</button></div>`;
+  if (progEditing !== e.id) return head + (prog.length ? `<p style="margin:4px 0 0">${prog.filter(x => String(x.name || '').trim()).map(x => `${esc(x.name)} <span class="small mute">(${x.weight || 'media'})</span>`).join(' · ')}</p>` : '<p class="small mute" style="margin:4px 0 0">Nessun programma: il piano divide il materiale in blocchi di pagine. Aggiungi gli argomenti per dividerlo per argomento.</p>') + presetInfo(e) + btn;
+  return head + `<div class="mat" style="margin-top:8px">${prog.map((x, k) => `<div class="row" style="align-items:flex-end;gap:8px 10px;margin-bottom:8px">
+      <div class="f" style="flex:1 1 240px"><label for="pg${i}_${k}">Argomento ${k + 1}</label><input id="pg${i}_${k}" data-p="exams.${i}.program.${k}.name" value="${esc(x.name)}" placeholder="Es. Matematica"></div>
+      <div class="f" style="flex:0 1 120px"><label for="pw${i}_${k}">Peso</label><select id="pw${i}_${k}" data-p="exams.${i}.program.${k}.weight">${Object.entries(W).map(([v, t]) => `<option value="${v}" ${(x.weight || 'media') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="row" style="gap:6px;flex:0 0 auto"><button data-act="progMove" data-i="${i}" data-k="${k}" data-d="-1" aria-label="Sposta su: ${esc(x.name)}" ${k ? '' : 'disabled'}>↑</button><button data-act="progMove" data-i="${i}" data-k="${k}" data-d="1" aria-label="Sposta giù: ${esc(x.name)}" ${k < prog.length - 1 ? '' : 'disabled'}>↓</button><button class="del" data-act="progDel" data-i="${i}" data-k="${k}" aria-label="Elimina: ${esc(x.name)}">${ICON.trash}</button></div></div>`).join('')}
+    <div class="row"><button class="ghost" data-act="progAdd" data-i="${i}">+ Aggiungi argomento</button>${p ? `<button class="ghost" data-act="progReset" data-i="${i}">Torna al programma ufficiale</button>` : ''}</div></div>` + presetInfo(e) + btn;
+}
+
 // ---------- spiegazioni dei termini ----------
 const HELP = {
   buffer: "Giorni prima della prova senza argomenti nuovi. Servono come margine se qualcosa va storto (un giorno di malattia, un capitolo più lungo del previsto) e per riposarti prima della prova. Se il piano li usa, te lo segnala.",
@@ -313,6 +345,7 @@ const HELP = {
   diff: "Quanto è faticoso il testo in sé: linguaggio, densità, formule. Non quanto conosci l'argomento, che si indica a parte con la familiarità, così la stessa lentezza non viene contata due volte.",
   slide: "Le slide complete hanno frasi intere e si studiano quasi come un testo. Quelle sintetiche hanno solo parole chiave: ogni slide va ricostruita con gli appunti, quindi richiede più tempo.",
   chapters: "Il peso dice quanto conta un capitolo nella prova. Guardalo nel programma e nelle verifiche o negli esami passati: gli argomenti che tornano spesso pesano di più.",
+  program: "Gli argomenti della prova con il loro peso. Le pagine del materiale si dividono tra gli argomenti: alta conta 3, media 2, bassa 1. Se per un materiale scrivi i capitoli con le pagine, valgono quelli.",
   methods: "Ripetizioni distanziate: ripassi lo stesso argomento dopo 1, 3 e 7 giorni, perché si ricorda meglio che ripetendo tutto di fila. Ripasso attivo: ripeti senza guardare il libro, poi controlli. Flashcard: domanda su un lato, risposta sull'altro.",
   share: "Il tempo libero è quello che resta dopo sonno, pasti e impegni. Non tutto va allo studio: serve anche per spostarsi, riposare e vivere. Il 60% è un punto di partenza realistico.",
   pace: "Le risposte cambiano solo i tempi: più minuti a pagina, sessioni più corte, pause più frequenti."
@@ -333,7 +366,7 @@ function wizSteps() {
   const D = wiz.D, e = D.exam, p = D.profile, sug = E.suggestDepth(e);
   const st = [
     { q: 'Per cosa studi?', body: () => `<div class="opts">${choice('exam.kind', 'scuola', e.kind, 'Scuola')}${choice('exam.kind', 'uni', e.kind, 'Università')}${choice('exam.kind', 'singolo', e.kind, 'Esame singolo')}</div>`, auto: true },
-    { q: 'Che cosa prepari?', body: () => `<div class="opts small3">${TEST_OPTS.map(([k, t]) => choice('exam.test', k, E.testOf(e), t)).join('')}</div>` + wIn('exam.name', e.name, e.kind === 'scuola' ? 'Materia' : 'Nome', 'text', 'placeholder="' + (e.kind === 'scuola' ? 'Es. Storia' : e.kind === 'uni' ? 'Es. Diritto privato' : 'Es. Certificazione di inglese') + '" autocomplete="off"') + `<div class="row">${wIn('exam.date', e.date, 'Data ' + voc(e).del, 'date', 'min="' + E.addDays(E.today(), 1) + '"')}${e.kind === 'uni' && E.testOf(e) === 'esame' ? wIn('exam.cfu', e.cfu, 'CFU', 'number', 'min="1" max="30"') : ''}</div>`,
+    { q: 'Che cosa prepari?', body: () => `<div class="opts small3">${TEST_OPTS.map(([k, t]) => choice('exam.test', k, E.testOf(e), t)).join('')}</div>` + (e.kind === 'singolo' ? `<div class="f"><label for="w_preset">Quale esame?</label>${presetSelect('w_preset', 'data-wpreset', e)}</div>${presetInfo(e)}` : '') + (e.kind === 'singolo' && e.preset ? '' : wIn('exam.name', e.name, e.kind === 'scuola' ? 'Materia' : 'Nome', 'text', 'placeholder="' + (e.kind === 'scuola' ? 'Es. Storia' : e.kind === 'uni' ? 'Es. Diritto privato' : 'Es. Certificazione di inglese') + '" autocomplete="off"')) + `<div class="row">${wIn('exam.date', e.date, 'Data ' + voc(e).del, 'date', 'min="' + E.addDays(E.today(), 1) + '"')}${e.kind === 'uni' && E.testOf(e) === 'esame' ? wIn('exam.cfu', e.cfu, 'CFU', 'number', 'min="1" max="30"') : ''}</div>`,
       ok: () => !e.name.trim() ? 'Scrivi il nome.' : !e.date || e.date <= E.today() ? 'Scegli una data futura.' : '' },
     { q: 'Cosa devi studiare?', body: () => e.materials.map((m, j) => `<div class="mat"><div class="opts small3">${['libro', 'appunti', 'slide'].map(k => choice('exam.materials.' + j + '.kind', k, m.kind, { libro: 'Libro', appunti: 'Appunti', slide: 'Slide' }[k])).join('')}</div>
         <div class="row">${wIn('exam.materials.' + j + '.pages', m.pages, m.kind === 'slide' ? 'Quante slide?' : 'Quante pagine?', 'number', 'min="1"')}<div class="f"><div class="lab"><label for="wd${j}">Il testo è</label>${help('diff')}<select id="wd${j}" data-w="exam.materials.${j}.difficulty" data-n>${DIFF.map((t, k) => `<option value="${k + 1}" ${+m.difficulty === k + 1 ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
@@ -566,6 +599,7 @@ function examForm(e, i) {
     <div class="row"><div class="f" style="flex-basis:220px"><label for="en${i}">${e.kind === 'scuola' ? 'Materia' : 'Nome'}</label><input id="en${i}" data-p="exams.${i}.name" value="${esc(e.name)}"></div>
       <div class="f"><label for="ed${i}">Data ${voc(e).del}</label><input id="ed${i}" type="date" data-p="exams.${i}.date" value="${esc(e.date)}"></div>
       <div class="f"><label for="ek${i}">Per cosa studi</label><select id="ek${i}" data-p="exams.${i}.kind"><option value="scuola" ${e.kind === 'scuola' ? 'selected' : ''}>Scuola</option><option value="uni" ${e.kind === 'uni' ? 'selected' : ''}>Università</option><option value="singolo" ${e.kind === 'singolo' ? 'selected' : ''}>Esame singolo</option></select></div>
+      ${e.kind === 'singolo' ? `<div class="f"><label for="epr${i}">Quale esame</label>${presetSelect('epr' + i, 'data-preset="' + i + '"', e)}</div>` : ''}
       <div class="f"><label for="et${i}">Tipo di prova</label><select id="et${i}" data-p="exams.${i}.test">${TEST_OPTS.map(([k, t]) => `<option value="${k}" ${E.testOf(e) === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       ${e.kind === 'uni' && E.testOf(e) === 'esame' ? `<div class="f"><label for="ec${i}">CFU</label><input id="ec${i}" type="number" min="1" data-n data-p="exams.${i}.cfu" value="${esc(e.cfu)}"></div>` : ''}</div>
     <div class="row"><div class="f">${lab('ep' + i, 'Profondità', 'depth')}<select id="ep${i}" data-n data-p="exams.${i}.depth">${[1, 2, 3, 4, 5].map(v => `<option value="${v}" ${+e.depth === v ? 'selected' : ''}>${v}${v === sug && E.cfuBased(e) ? ' · consigliata' : ''}</option>`).join('')}</select></div>
@@ -582,6 +616,7 @@ function examForm(e, i) {
     </details>
     <div class="lab" style="margin-top:14px"><h3 style="margin:0">Metodo di studio</h3>${help('methods')}
     <div class="grid g3" style="gap:0 16px">${methodBoxes(e, i)}</div>
+    ${programBlock(e, i)}
     <h3 style="margin-top:14px">Materiale</h3>
     ${mats}
     <div class="row"><button data-act="addMat" data-i="${i}" data-k="libro">Aggiungi libro</button><button data-act="addMat" data-i="${i}" data-k="appunti">Aggiungi appunti</button><button data-act="addMat" data-i="${i}" data-k="slide">Aggiungi slide</button></div>
@@ -678,7 +713,13 @@ let confirmReset = false;
 // ---------- rendering e routing ----------
 const VIEWS = { oggi: vOggi, piano: vPiano, esami: vEsami, tempo: vTempo, dati: vDati };
 function route() { const h = (location.hash || '').slice(1); return VIEWS[h] ? h : 'oggi'; }
+let rendering = false;
 function render() {
+  // Un campo modificato che perde il fuoco durante il ridisegno lancia un altro 'change': non ridisegnare due volte insieme.
+  if (rendering) return; rendering = true;
+  try { renderNow(); } finally { rendering = false; }
+}
+function renderNow() {
   helpN = 0;
   const nav = document.getElementById('nav');
   nav.hidden = !S;
@@ -714,7 +755,7 @@ const ACTS = {
   newPlan: () => startWizard('new'),
   wizExam: () => startWizard('exam'),
   wcancel: () => { wiz = null; render(); },
-  wpick: b => { let v = b.dataset.v; if (/^\d+$/.test(v)) v = +v; wSet(b.dataset.w, v); if (b.dataset.w === 'exam.kind') wiz.D.exam.test = v === 'scuola' ? 'verifica' : 'esame'; if (b.dataset.w === 'exam.kind' || b.dataset.w === 'exam.cfu' || b.dataset.w === 'exam.test') wiz.D.exam.depth = E.suggestDepth(wiz.D.exam); wiz.err = ''; const s = wizSteps()[wiz.step]; if (s.auto) wiz.step++; render(); },
+  wpick: b => { let v = b.dataset.v; if (/^\d+$/.test(v)) v = +v; wSet(b.dataset.w, v); if (b.dataset.w === 'exam.kind') { wiz.D.exam.test = v === 'scuola' ? 'verifica' : 'esame'; if (v !== 'singolo') applyPreset(wiz.D.exam, ''); } if (b.dataset.w === 'exam.kind' || b.dataset.w === 'exam.cfu' || b.dataset.w === 'exam.test') wiz.D.exam.depth = E.suggestDepth(wiz.D.exam); wiz.err = ''; const s = wizSteps()[wiz.step]; if (s.auto) wiz.step++; render(); },
   wnext: () => { const st = wizSteps(), s = st[wiz.step]; wiz.err = s.ok ? s.ok() : ''; if (wiz.err) return render(); if (s.last) return wFinish(); wiz.step++; if (wiz.step === 3) wiz.D.exam.depth = E.suggestDepth(wiz.D.exam); render(); window.scrollTo(0, 0); },
   wmethod: b => { const m = wiz.D.exam.methods, k = b.dataset.k; m[k] = k === 'lettura1' ? m[k] === false : !m[k]; wiz.err = ''; render(); },
   wback: () => { wiz.err = ''; wiz.step--; render(); },
@@ -759,6 +800,11 @@ const ACTS = {
   pickDay: b => { selDay = selDay === b.dataset.d ? null : b.dataset.d; render(); const x = document.querySelector('.cal').nextElementSibling; if (selDay && x) x.scrollIntoView({ block: 'nearest' }); },
   addExam: quiet => { S.exams.push({ id: 'e' + uid(), name: 'Nuovo esame', kind: 'uni', cfu: 6, date: E.addDays(E.today(), 30), depth: 3, priority: 'media', familiarity: 3, buffer: 2, start: { mode: 'oggi' }, pause: null, order: 'libro', methods: { lettura1: true, lettura2: true, schemi: true, ripetizioni: true, ripassoAttivo: true, simulazione: true, ripassoFinale: true }, materials: [{ id: 'm' + uid(), kind: 'libro', title: 'Libro di testo', difficulty: 3, pages: 150, chapters: [] }] }); if (quiet === true) return; commit('Prova aggiunta: completala qui sotto'); setTimeout(() => { const c = document.querySelector('.card:last-child input'); if (c) { c.focus(); c.select(); } }, 0); },
   delExam: b => { const e = S.exams[+b.dataset.i]; if (!e) return; withUndo(() => S.exams.splice(+b.dataset.i, 1), voc(e).N + ' "' + e.name + '" eliminat' + voc(e).o); },
+  progEdit: b => { progEditing = progEditing === b.dataset.id ? null : b.dataset.id; render(); },
+  progAdd: b => { const e = S.exams[+b.dataset.i]; (e.program = e.program || []).push({ id: 'p' + uid(), name: '', weight: 'media' }); commit(); const f = document.getElementById('pg' + b.dataset.i + '_' + (e.program.length - 1)); if (f) f.focus(); },
+  progDel: b => withUndo(() => S.exams[+b.dataset.i].program.splice(+b.dataset.k, 1), 'Argomento eliminato'),
+  progMove: b => { const pr = S.exams[+b.dataset.i].program, k = +b.dataset.k, j = k + +b.dataset.d; if (j < 0 || j >= pr.length) return; [pr[k], pr[j]] = [pr[j], pr[k]]; commit(); },
+  progReset: b => { const e = S.exams[+b.dataset.i], p = presetOf(e); if (p) withUndo(() => { e.program = presetProgram(p); }, 'Programma ufficiale ripristinato'); },
   undoDel: () => { if (!undoSnap) return; S = JSON.parse(undoSnap); undoSnap = null; document.getElementById('toast').hidden = true; save(); render(); },
   addMat: b => { S.exams[+b.dataset.i].materials.push({ id: 'm' + uid(), kind: b.dataset.k, title: { libro: 'Libro', appunti: 'Appunti', slide: 'Slide del corso' }[b.dataset.k], difficulty: b.dataset.k === 'libro' ? 3 : 2, pages: b.dataset.k === 'slide' ? 80 : 50, slideType: 'complete', others: false, chapters: [] }); commit(); },
   delMat: b => withUndo(() => S.exams[+b.dataset.i].materials.splice(+b.dataset.j, 1), 'Materiale eliminato'),
@@ -782,11 +828,13 @@ document.addEventListener('input', ev => { const el = ev.target; if (wiz && el.d
 document.addEventListener('change', ev => {
   const el = ev.target;
   if (wiz) {
+    if (el.dataset.wpreset !== undefined) { applyPreset(wiz.D.exam, el.value); render(); return; }
     if (el.dataset.w) { let v = el.value; if (el.dataset.n !== undefined) v = v === '' ? '' : +v; wSet(el.dataset.w, v); if (el.tagName === 'SELECT' || /cfu/.test(el.dataset.w)) { if (/cfu/.test(el.dataset.w)) wiz.D.exam.depth = E.suggestDepth(wiz.D.exam); render(); } }
     else if (el.dataset.wday !== undefined) { const c = wiz.D.profile.commitments[+el.dataset.wday], g = +el.value; c.days = c.days.filter(x => x !== g); if (el.checked) c.days.push(g); }
     else if (el.dataset.wrest !== undefined) { const p = wiz.D.profile, g = +el.value; p.restDays = (p.restDays || []).filter(x => x !== g); if (el.checked) p.restDays.push(g); }
     return;
   }
+  if (el.dataset.preset !== undefined) { applyPreset(S.exams[+el.dataset.preset], el.value); commit(); return; }
   if (el.id === 'impFile' && el.files[0]) { el.files[0].text().then(importData); return; }
   if (el.dataset.p) {
     let v = el.type === 'checkbox' ? el.checked : el.value;

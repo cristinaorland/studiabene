@@ -145,9 +145,9 @@ footer{color:var(--mute);font-size:14px}
 <main id="app"><div class="band"><div class="wrap"><p>Caricamento del piano…</p></div></div></main>
 <footer class="sitefoot"><div class="wrap"><p>StudiaBene funziona tutto nel tuo browser: nessun account, nessun dato inviato a noi. <a href="privacy.html">Informativa privacy</a></p></div></footer>
 <div id="toast" class="toast" hidden role="status"></div>
-<script src="engine.js?v=6"></script>
-<script src="sample.js?v=6"></script>
-<script src="presets.js?v=6"></script>
+<script src="engine.js?v=7"></script>
+<script src="sample.js?v=7"></script>
+<script src="presets.js?v=7"></script>
 <script>
 {
 const E = window.Engine;
@@ -330,6 +330,15 @@ function gapNote(e) {
   return alertBox('info', 'info', `Tra la fine dello studio e ${voc(e).il} restano ${gap} giorni: in quel tempo si dimentica parecchio. Ti consiglio un ripasso breve, anche solo un'ora, il giorno prima. Non lo aggiungo da solo: decidi tu.`);
 }
 let progEditing = null;
+// Editor del programma nel percorso a passi (stessi comandi della pagina Esami).
+function wProgEditor(e) {
+  const prog = e.program || (e.program = []), W = { alta: 'Alta', media: 'Media', bassa: 'Bassa' };
+  return `<div class="mat">${prog.length ? '' : '<p class="small mute" style="margin:0 0 8px">Nessun argomento: il piano dividerà il materiale in blocchi di pagine.</p>'}${prog.map((x, k) => `<div class="row" style="align-items:flex-end;gap:8px 10px;margin-bottom:8px">
+      <div class="f" style="flex:1 1 220px"><label for="w_pg${k}">Argomento ${k + 1}</label><input id="w_pg${k}" data-w="exam.program.${k}.name" value="${esc(x.name)}" placeholder="Es. Matematica"></div>
+      <div class="f" style="flex:0 1 110px"><label for="w_pw${k}">Peso</label><select id="w_pw${k}" data-w="exam.program.${k}.weight">${Object.entries(W).map(([v, t]) => `<option value="${v}" ${(x.weight || 'media') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="row" style="gap:6px;flex:0 0 auto"><button data-act="wprogMove" data-k="${k}" data-d="-1" aria-label="Sposta su: ${esc(x.name)}" ${k ? '' : 'disabled'}>↑</button><button data-act="wprogMove" data-k="${k}" data-d="1" aria-label="Sposta giù: ${esc(x.name)}" ${k < prog.length - 1 ? '' : 'disabled'}>↓</button><button class="del" data-act="wprogDel" data-k="${k}" aria-label="Elimina: ${esc(x.name)}">${ICON.trash}</button></div></div>`).join('')}
+    <div class="row"><button class="ghost" data-act="wprogAdd">+ Aggiungi argomento</button>${presetOf(e) ? '<button class="ghost" data-act="wprogReset">Torna al programma ufficiale</button>' : ''}</div></div>${presetInfo(e)}`;
+}
 function programBlock(e, i) {
   const prog = e.program || [], p = presetOf(e), W = { alta: 'Alta', media: 'Media', bassa: 'Bassa' };
   const head = `<div class="lab" style="margin-top:14px"><h3 style="margin:0">Programma</h3>${help('program')}`;
@@ -377,6 +386,7 @@ function wizSteps() {
     { q: 'Per cosa studi?', body: () => `<div class="opts">${choice('exam.kind', 'scuola', e.kind, 'Scuola')}${choice('exam.kind', 'uni', e.kind, 'Università')}${choice('exam.kind', 'singolo', e.kind, 'Esame singolo')}</div>`, auto: true },
     { q: 'Che cosa prepari?', body: () => (testOpts(e.kind).length > 1 ? `<div class="opts${testOpts(e.kind).length === 3 ? ' small3' : ''}">${testOpts(e.kind).map(([k, t]) => choice('exam.test', k, E.testOf(e), t)).join('')}</div>` : '') + (e.kind === 'singolo' ? `<div class="f"><label for="w_preset">Quale esame?</label>${presetSelect('w_preset', 'data-wpreset', e)}</div>${presetInfo(e)}` : '') + (e.kind === 'singolo' && e.preset ? '' : wIn('exam.name', e.name, e.kind === 'scuola' ? 'Materia' : 'Nome', 'text', 'placeholder="' + (e.kind === 'scuola' ? 'Es. Storia' : e.kind === 'uni' ? 'Es. Diritto privato' : 'Es. Certificazione di inglese') + '" autocomplete="off"')) + `<div class="row">${wIn('exam.date', e.date, 'Data ' + voc(e).del, 'date', 'min="' + E.addDays(E.today(), 1) + '"')}${e.kind === 'uni' && E.testOf(e) === 'esame' ? wIn('exam.cfu', e.cfu, 'CFU', 'number', 'min="1" max="30"') : ''}</div>`,
       ok: () => !e.name.trim() ? 'Scrivi il nome.' : !e.date || e.date <= E.today() ? 'Scegli una data futura.' : '' },
+    ...(e.kind === 'singolo' ? [{ q: presetOf(e) ? 'Ecco il programma' : 'Qual è il programma?', help: 'program', sub: presetOf(e) ? 'Le sezioni ufficiali dell\'esame. Puoi rinominarle, spostarle, toglierle, aggiungerne e cambiare il peso.' : 'Facoltativo: scrivi gli argomenti dell\'esame e quanto pesano. Puoi anche saltare.', body: () => wProgEditor(e) }] : []),
     { q: 'Quando vuoi studiare?', help: 'start', body: () => { const st = e.start || (e.start = { mode: 'oggi' }), en = e.end || (e.end = { mode: 'esame' });
         return `<p class="lbl">Comincio</p><div class="opts">${choice('exam.start.mode', 'oggi', st.mode, 'Oggi')}${choice('exam.start.mode', 'domani', st.mode, 'Domani')}${choice('exam.start.mode', 'data', st.mode, 'Un giorno che scelgo io')}${choice('exam.start.mode', 'consigliato', st.mode, 'Decidi tu', 'Il sito calcola quanti giorni servono')}</div>`
           + (st.mode === 'data' ? wIn('exam.start.date', st.date || '', 'Comincio il', 'date', 'min="' + E.today() + '"' + (e.date ? ' max="' + E.addDays(e.date, -1) + '"' : '')) : '')
@@ -429,6 +439,7 @@ function wFinish() {
   if (e.start && e.start.mode === 'domani') e.start = { mode: 'data', date: E.addDays(E.today(), 1) };
   if (e.start && e.start.mode !== 'data') delete e.start.date;
   if (e.end && e.end.mode !== 'data') e.end = { mode: 'esame' };
+  e.program = (e.program || []).filter(x => String(x.name || '').trim());
   e.materials = e.materials.filter(m => +m.pages > 0).map(m => Object.assign(m, { title: m.title || { libro: 'Libro', appunti: 'Appunti', slide: 'Slide' }[m.kind] }));
   if (wiz.mode === 'new') { S = fresh(); S.profile = D.profile; S.exams = [e]; S.plan = null; }
   else S.exams.push(e);
@@ -784,6 +795,10 @@ const ACTS = {
   wpick: b => { let v = b.dataset.v; if (/^\d+$/.test(v)) v = +v; wSet(b.dataset.w, v); if (b.dataset.w === 'exam.kind') { wiz.D.exam.test = E.testsFor(v)[0]; if (v !== 'singolo') applyPreset(wiz.D.exam, ''); } if (b.dataset.w === 'exam.kind' || b.dataset.w === 'exam.cfu' || b.dataset.w === 'exam.test') wiz.D.exam.depth = E.suggestDepth(wiz.D.exam); wiz.err = ''; const s = wizSteps()[wiz.step]; if (s.auto) wiz.step++; render(); },
   wnext: () => { const st = wizSteps(), s = st[wiz.step]; wiz.err = s.ok ? s.ok() : ''; if (wiz.err) return render(); if (s.last) return wFinish(); wiz.step++; if (wizSteps()[wiz.step].help === 'depth') wiz.D.exam.depth = E.suggestDepth(wiz.D.exam); render(); window.scrollTo(0, 0); },
   wmethod: b => { const m = wiz.D.exam.methods, k = b.dataset.k; m[k] = k === 'lettura1' ? m[k] === false : !m[k]; wiz.err = ''; render(); },
+  wprogAdd: () => { const e = wiz.D.exam; (e.program = e.program || []).push({ id: 'p' + uid(), name: '', weight: 'media' }); render(); const f = document.getElementById('w_pg' + (e.program.length - 1)); if (f) f.focus(); },
+  wprogDel: b => { wiz.D.exam.program.splice(+b.dataset.k, 1); render(); },
+  wprogMove: b => { const pr = wiz.D.exam.program, k = +b.dataset.k, j = k + +b.dataset.d; if (j < 0 || j >= pr.length) return; [pr[k], pr[j]] = [pr[j], pr[k]]; render(); },
+  wprogReset: () => { const e = wiz.D.exam, p = presetOf(e); if (p) { e.program = presetProgram(p); render(); } },
   wback: () => { wiz.err = ''; wiz.step--; render(); },
   waddMat: () => { wiz.D.exam.materials.push({ id: 'm' + uid(), kind: 'appunti', title: '', difficulty: 2, pages: '', slideType: 'complete', chapters: [] }); render(); },
   wdelMat: b => { wiz.D.exam.materials.splice(+b.dataset.j, 1); render(); },

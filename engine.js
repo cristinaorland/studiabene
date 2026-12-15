@@ -47,8 +47,18 @@
   ];
   const ACTIVE_RECALL = ['ripetizioni', 'flashcard', 'ripassoAttivo', 'esercitazione', 'simulazione'];
 
+  // Tipo di prova scelto dallo studente: esame, verifica o interrogazione.
+  // Dati vecchi senza tipo: a scuola verifica, altrove esame.
+  function testOf(exam) {
+    const t = exam && exam.test;
+    return t === 'esame' || t === 'verifica' || t === 'interrogazione' ? t : (exam && exam.kind === 'scuola' ? 'verifica' : 'esame');
+  }
+  // La profondità consigliata ha una base solo per gli esami universitari (CFU).
+  function cfuBased(exam) { return exam.kind === 'uni' && testOf(exam) === 'esame' && +exam.cfu > 0; }
+  function simLabel(exam) { return { esame: "Simulazione d'esame", verifica: 'Verifica di prova', interrogazione: 'Interrogazione simulata' }[testOf(exam)]; }
+
   function suggestDepth(exam) {
-    if (exam.kind !== 'uni' || !exam.cfu) return 3;
+    if (!cfuBased(exam)) return 3;
     const c = +exam.cfu;
     return c <= 4 ? 2 : c <= 6 ? 3 : c <= 9 ? 4 : 5;
   }
@@ -173,7 +183,7 @@
     }
     if (M.simulazione) {
       const n = K.simulations[d - 1];
-      for (let i = 0; i < n; i++) out.push({ id: exam.id + ':sim:' + (i + 1), exam: exam.id, unit: 'sim', unitName: 'Simulazione', kind: 'sim', label: "Simulazione d'esame " + (i + 1), min: 120, pred: i ? exam.id + ':sim:' + i : null, gap: 1, earliest: finalStart, weight: 'alta' });
+      for (let i = 0; i < n; i++) out.push({ id: exam.id + ':sim:' + (i + 1), exam: exam.id, unit: 'sim', unitName: 'Simulazione', kind: 'sim', label: simLabel(exam) + ' ' + (i + 1), min: 120, pred: i ? exam.id + ':sim:' + i : null, gap: 1, earliest: finalStart, weight: 'alta' });
     }
     return out;
   }
@@ -354,6 +364,6 @@
     return { n, planned: p, actual: a, ratio: p ? a / p : 1 };
   }
 
-  const api = { K, METHODS, ACTIVE_RECALL, ds, pd, addDays, diffDays, dow, tmin, today, suggestDepth, commitmentsOn, freeMinutes, capacity, sessionOf, units, tasks, schedule, suggestStart, remedies, speed, lastPhaseHasRecall };
+  const api = { K, METHODS, testOf, cfuBased, simLabel, ACTIVE_RECALL, ds, pd, addDays, diffDays, dow, tmin, today, suggestDepth, commitmentsOn, freeMinutes, capacity, sessionOf, units, tasks, schedule, suggestStart, remedies, speed, lastPhaseHasRecall };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Engine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

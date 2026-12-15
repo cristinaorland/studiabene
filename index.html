@@ -145,9 +145,9 @@ footer{color:var(--mute);font-size:14px}
 <main id="app"><div class="band"><div class="wrap"><p>Caricamento del piano…</p></div></div></main>
 <footer class="sitefoot"><div class="wrap"><p>StudiaBene funziona tutto nel tuo browser: nessun account, nessun dato inviato a noi. <a href="privacy.html">Informativa privacy</a></p></div></footer>
 <div id="toast" class="toast" hidden role="status"></div>
-<script src="engine.js?v=4"></script>
-<script src="sample.js?v=4"></script>
-<script src="presets.js?v=4"></script>
+<script src="engine.js?v=6"></script>
+<script src="sample.js?v=6"></script>
+<script src="presets.js?v=6"></script>
 <script>
 {
 const E = window.Engine;
@@ -289,6 +289,7 @@ function doneForm(p, d) {
 if (!E.testsFor) E.testsFor = k => ({ scuola: ['verifica', 'interrogazione', 'esame'], uni: ['esame', 'esonero'], singolo: ['esame'] })[k] || ['esame', 'esonero'];
 if (!E.testOf || !E.testsFor('uni').includes('esonero') || E.testOf({ kind: 'singolo', test: 'verifica' }) !== 'esame') E.testOf = e => { const ok = E.testsFor(e && e.kind); return ok.includes(e && e.test) ? e.test : ok[0]; };
 if (!E.cfuBased) E.cfuBased = e => e.kind === 'uni' && E.testOf(e) === 'esame' && +e.cfu > 0;
+if (!E.deadlineOf) E.deadlineOf = e => { const en = e.end || {}; return en.mode === 'data' && en.date && en.date < e.date ? en.date : E.addDays(e.date, -(+e.buffer || 0) - 1); };
 if (!E.simLabel || !E.simLabel({ kind: 'uni', test: 'esonero' })) E.simLabel = e => ({ esame: "Simulazione d'esame", esonero: "Simulazione dell'esonero", verifica: 'Verifica di prova', interrogazione: 'Interrogazione simulata' })[E.testOf(e)];
 // ---------- parole per tipo di prova (esame, verifica, interrogazione) ----------
 const TESTW = { esame: ['esame', 'esami', false, 'Esame'], esonero: ['esonero', 'esoneri', false, 'Esonero'], verifica: ['verifica', 'verifiche', true, 'Verifica'], interrogazione: ['interrogazione', 'interrogazioni', true, 'Interr.'] };
@@ -322,6 +323,12 @@ function presetInfo(e) {
   const p = presetOf(e); if (!p) return '';
   return `<p class="small mute" style="margin:6px 0 12px">${esc(p.note)} <a href="${p.source}" target="_blank" rel="noopener">Fonte</a> controllata il ${fullDate(p.checked)}. È un punto di partenza: controlla il bando o il sito ufficiale e modifica il programma se serve.</p>`;
 }
+// Se lo studio finisce molti giorni prima della prova, proponi (senza imporlo) un ripasso breve a ridosso.
+function gapNote(e) {
+  const en = e.end || {}; if (en.mode !== 'data' || !en.date || !e.date || en.date >= e.date) return '';
+  const gap = E.diffDays(en.date, e.date) - 1; if (gap < 4) return '';
+  return alertBox('info', 'info', `Tra la fine dello studio e ${voc(e).il} restano ${gap} giorni: in quel tempo si dimentica parecchio. Ti consiglio un ripasso breve, anche solo un'ora, il giorno prima. Non lo aggiungo da solo: decidi tu.`);
+}
 let progEditing = null;
 function programBlock(e, i) {
   const prog = e.program || [], p = presetOf(e), W = { alta: 'Alta', media: 'Media', bassa: 'Bassa' };
@@ -341,7 +348,7 @@ const HELP = {
   depth: "Quanto impegno vuoi mettere in questa prova, da 1 (il minimo per la sufficienza) a 5 (puntare al voto più alto). Cambia il numero di ripetizioni, le ore di esercizi e le simulazioni. Per gli esami universitari il sito ne consiglia una in base ai CFU; negli altri casi scegli tu.",
   fam: "Quanto conosci già la materia. Vale per tutta la prova: se è nuova per te, tutti i tempi crescono del 30%; se la conosci bene, calano del 15%.",
   prio: "Conta solo quando prepari più prove insieme (esami, verifiche, interrogazioni). Ognuna riceve prima il tempo minimo per finire in tempo; il tempo che avanza va di più a quelle con priorità alta.",
-  start: "Da oggi: usa tutti i giorni fino alla prova. Consigliati: il sito calcola quanti ne servono con un po' di margine. Numero di giorni o data: li scegli tu.",
+  start: "Oggi o domani: usi tutti i giorni fino alla prova. Un giorno a scelta: cominci quando vuoi tu. Decidi tu: il sito calcola quanti giorni servono, con un po' di margine. Per la fine puoi usare la data della prova (meno i giorni cuscinetto) o un giorno scelto da te, per esempio per finire un esame prima di cominciare il successivo.",
   order: "Come nel libro: segue i capitoli in ordine. Per peso: prima gli argomenti più importanti secondo il programma e le prove passate, così se manca tempo resta scoperto il meno importante.",
   phases: "Un piano diviso in due tornate con una pausa voluta in mezzo, per esempio le vacanze. Nella pausa questa prova si ferma, poi riprende dal punto lasciato.",
   diff: "Quanto è faticoso il testo in sé: linguaggio, densità, formule. Non quanto conosci l'argomento, che si indica a parte con la familiarità, così la stessa lentezza non viene contata due volte.",
@@ -370,6 +377,16 @@ function wizSteps() {
     { q: 'Per cosa studi?', body: () => `<div class="opts">${choice('exam.kind', 'scuola', e.kind, 'Scuola')}${choice('exam.kind', 'uni', e.kind, 'Università')}${choice('exam.kind', 'singolo', e.kind, 'Esame singolo')}</div>`, auto: true },
     { q: 'Che cosa prepari?', body: () => (testOpts(e.kind).length > 1 ? `<div class="opts${testOpts(e.kind).length === 3 ? ' small3' : ''}">${testOpts(e.kind).map(([k, t]) => choice('exam.test', k, E.testOf(e), t)).join('')}</div>` : '') + (e.kind === 'singolo' ? `<div class="f"><label for="w_preset">Quale esame?</label>${presetSelect('w_preset', 'data-wpreset', e)}</div>${presetInfo(e)}` : '') + (e.kind === 'singolo' && e.preset ? '' : wIn('exam.name', e.name, e.kind === 'scuola' ? 'Materia' : 'Nome', 'text', 'placeholder="' + (e.kind === 'scuola' ? 'Es. Storia' : e.kind === 'uni' ? 'Es. Diritto privato' : 'Es. Certificazione di inglese') + '" autocomplete="off"')) + `<div class="row">${wIn('exam.date', e.date, 'Data ' + voc(e).del, 'date', 'min="' + E.addDays(E.today(), 1) + '"')}${e.kind === 'uni' && E.testOf(e) === 'esame' ? wIn('exam.cfu', e.cfu, 'CFU', 'number', 'min="1" max="30"') : ''}</div>`,
       ok: () => !e.name.trim() ? 'Scrivi il nome.' : !e.date || e.date <= E.today() ? 'Scegli una data futura.' : '' },
+    { q: 'Quando vuoi studiare?', help: 'start', body: () => { const st = e.start || (e.start = { mode: 'oggi' }), en = e.end || (e.end = { mode: 'esame' });
+        return `<p class="lbl">Comincio</p><div class="opts">${choice('exam.start.mode', 'oggi', st.mode, 'Oggi')}${choice('exam.start.mode', 'domani', st.mode, 'Domani')}${choice('exam.start.mode', 'data', st.mode, 'Un giorno che scelgo io')}${choice('exam.start.mode', 'consigliato', st.mode, 'Decidi tu', 'Il sito calcola quanti giorni servono')}</div>`
+          + (st.mode === 'data' ? wIn('exam.start.date', st.date || '', 'Comincio il', 'date', 'min="' + E.today() + '"' + (e.date ? ' max="' + E.addDays(e.date, -1) + '"' : '')) : '')
+          + `<p class="lbl" style="margin-top:18px">Finisco</p><div class="opts">${choice('exam.end.mode', 'esame', en.mode, 'Entro la data ' + voc(e).del, (+e.buffer || 0) + ' giorni prima mi tengo un margine')}${choice('exam.end.mode', 'data', en.mode, 'Entro un giorno che scelgo io', 'Utile per incastrare più prove nella stessa sessione')}</div>`
+          + (en.mode === 'data' ? wIn('exam.end.date', en.date || '', 'Finisco il', 'date', 'min="' + E.today() + '"' + (e.date ? ' max="' + E.addDays(e.date, -1) + '"' : '')) : '')
+          + gapNote(e); },
+      ok: () => { const st = e.start || {}, en = e.end || {};
+        if (st.mode === 'data' && (!st.date || st.date < E.today() || st.date >= e.date)) return 'Scegli un giorno per cominciare tra oggi e ' + voc(e).il + '.';
+        if (en.mode === 'data') { if (!en.date || en.date >= e.date) return 'Scegli un giorno per finire prima ' + voc(e).del + '.'; const from = st.mode === 'data' ? st.date : st.mode === 'domani' ? E.addDays(E.today(), 1) : E.today(); if (en.date < from) return 'Il giorno in cui finisci viene prima di quello in cui cominci.'; }
+        return ''; } },
     { q: 'Cosa devi studiare?', body: () => e.materials.map((m, j) => `<div class="mat"><div class="opts small3">${['libro', 'appunti', 'slide'].map(k => choice('exam.materials.' + j + '.kind', k, m.kind, { libro: 'Libro', appunti: 'Appunti', slide: 'Slide' }[k])).join('')}</div>
         <div class="row">${wIn('exam.materials.' + j + '.pages', m.pages, m.kind === 'slide' ? 'Quante slide?' : 'Quante pagine?', 'number', 'min="1"')}<div class="f"><div class="lab"><label for="wd${j}">Il testo è</label>${help('diff')}<select id="wd${j}" data-w="exam.materials.${j}.difficulty" data-n>${DIFF.map((t, k) => `<option value="${k + 1}" ${+m.difficulty === k + 1 ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
         ${e.materials.length > 1 ? `<button class="del" data-act="wdelMat" data-j="${j}">${ICON.trash}Elimina</button>` : ''}</div>`).join('') + `<button class="ghost" data-act="waddMat">+ Altro materiale</button>`,
@@ -386,8 +403,8 @@ function wizSteps() {
   );
   st.push({ q: 'Ecco i conti', body: () => {
     const need = E.tasks(p, e, E.today()).reduce((a, t) => a + t.min, 0);
-    let cap = 0; const dl = E.addDays(e.date, -(+e.buffer || 0) - 1);
-    for (let d = E.today(); d <= dl; d = E.addDays(d, 1)) cap += E.capacity(p, d);
+    let cap = 0; const dl = E.deadlineOf(e), d0 = e.start && e.start.mode === 'data' && e.start.date ? e.start.date : e.start && e.start.mode === 'domani' ? E.addDays(E.today(), 1) : E.today();
+    for (let d = d0; d <= dl; d = E.addDays(d, 1)) cap += E.capacity(p, d);
     const ok = need <= cap * 0.85;
     return `<div class="sum"><div><span class="lbl">Studio stimato</span><b>${hm(need)}</b></div><div><span class="lbl">Tempo che hai</span><b>${hm(cap)}</b></div></div>
       ${alertBox(ok ? 'info' : 'late', ok ? 'ok' : 'warn', ok ? 'Ci stai, con margine.' : need <= cap ? 'Ci stai, ma senza margine.' : 'Non ci stai: il piano ti proporrà come rimediare.')}`;
@@ -409,6 +426,9 @@ function vWizard() {
 function wSet(path, v) { const ks = path.split('.'); let o = wiz.D; for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]]; o[ks[ks.length - 1]] = v; }
 function wFinish() {
   const D = wiz.D, e = D.exam;
+  if (e.start && e.start.mode === 'domani') e.start = { mode: 'data', date: E.addDays(E.today(), 1) };
+  if (e.start && e.start.mode !== 'data') delete e.start.date;
+  if (e.end && e.end.mode !== 'data') e.end = { mode: 'esame' };
   e.materials = e.materials.filter(m => +m.pages > 0).map(m => Object.assign(m, { title: m.title || { libro: 'Libro', appunti: 'Appunti', slide: 'Slide' }[m.kind] }));
   if (wiz.mode === 'new') { S = fresh(); S.profile = D.profile; S.exams = [e]; S.plan = null; }
   else S.exams.push(e);
@@ -521,6 +541,7 @@ function vPiano() {
       <p class="small mute">${voc(e).N} ${esc(longDate(e.date))} · studio dal ${esc(shortDate(r.start))} al ${esc(shortDate(r.deadline))}, poi ${+e.buffer || 0} giorni cuscinetto · priorità ${esc(PRIO[e.priority || 'media'].toLowerCase())} · profondità ${esc(e.depth)}</p>
       <p class="small">Totale ${hm(r.total)}. ${r.finish ? 'Ultima attività il ' + esc(shortDate(r.finish)) + '.' : ''}</p>
       ${bad ? alertBox('late', 'warn', 'Priorità bassa ma data vicina: ' + voc(e).questo + ' rischia di restare indietro.') : ''}
+      ${gapNote(e)}
       ${r.status === 'cuscinetto' ? '<p class="small">I giorni cuscinetto sono il margine prima ' + voc(e).del + ', senza argomenti nuovi. Qui il piano ne usa una parte: se succede un imprevisto, non hai più spazio.</p>' : ''}
       ${r.status !== 'ok' && !stale() ? remedyBlock(e) : ''}</div>`;
   }).join('');
@@ -606,12 +627,15 @@ function examForm(e, i) {
       ${e.kind === 'uni' && E.testOf(e) === 'esame' ? `<div class="f"><label for="ec${i}">CFU</label><input id="ec${i}" type="number" min="1" data-n data-p="exams.${i}.cfu" value="${esc(e.cfu)}"></div>` : ''}</div>
     <div class="row"><div class="f">${lab('ep' + i, 'Profondità', 'depth')}<select id="ep${i}" data-n data-p="exams.${i}.depth">${[1, 2, 3, 4, 5].map(v => `<option value="${v}" ${+e.depth === v ? 'selected' : ''}>${v}${v === sug && E.cfuBased(e) ? ' · consigliata' : ''}</option>`).join('')}</select></div>
       <div class="f">${lab('ef' + i, 'Familiarità con la materia', 'fam')}<select id="ef${i}" data-n data-p="exams.${i}.familiarity">${Object.entries(FAM).map(([k, v]) => `<option value="${k}" ${+e.familiarity === +k ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div>
-    <details><summary>Altre opzioni</summary><div class="row"><div class="f">${lab('er' + i, 'Priorità', 'prio')}<select id="er${i}" data-p="exams.${i}.priority">${Object.entries(PRIO).map(([k, v]) => `<option value="${k}" ${e.priority === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div><div class="f">${lab('eb' + i, 'Giorni cuscinetto', 'buffer')}<input id="eb${i}" type="number" min="0" max="10" data-n data-p="exams.${i}.buffer" value="${esc(e.buffer)}"></div></div>
     <div class="row"><div class="f">${lab('es' + i, 'Quando inizio', 'start')}<select id="es${i}" data-p="exams.${i}.start.mode">
-      <option value="oggi" ${st.mode === 'oggi' ? 'selected' : ''}>Da oggi ${voc(e).al}</option><option value="consigliato" ${st.mode === 'consigliato' ? 'selected' : ''}>Giorni consigliati dal sito</option><option value="giorni" ${st.mode === 'giorni' ? 'selected' : ''}>Un numero di giorni scelto da me</option><option value="data" ${st.mode === 'data' ? 'selected' : ''}>Da una data scelta da me</option></select></div>
+      <option value="oggi" ${st.mode === 'oggi' ? 'selected' : ''}>Da oggi</option><option value="consigliato" ${st.mode === 'consigliato' ? 'selected' : ''}>Giorni consigliati dal sito</option><option value="giorni" ${st.mode === 'giorni' ? 'selected' : ''}>Un numero di giorni scelto da me</option><option value="data" ${st.mode === 'data' ? 'selected' : ''}>Da una data scelta da me</option></select></div>
       ${st.mode === 'giorni' ? `<div class="f"><label for="eg${i}">Giorni di studio</label><input id="eg${i}" type="number" min="1" data-n data-p="exams.${i}.start.days" value="${esc(st.days || 14)}"></div>` : ''}
-      ${st.mode === 'data' ? `<div class="f"><label for="esd${i}">Inizio</label><input id="esd${i}" type="date" data-p="exams.${i}.start.date" value="${esc(st.date || '')}"></div>` : ''}
-      <div class="f">${lab('eo' + i, 'Ordine degli argomenti', 'order')}<select id="eo${i}" data-p="exams.${i}.order"><option value="libro" ${e.order !== 'peso' ? 'selected' : ''}>Come nel libro</option><option value="peso" ${e.order === 'peso' ? 'selected' : ''}>Prima quelli che pesano di più</option></select></div></div>
+      ${st.mode === 'data' ? `<div class="f"><label for="esd${i}">Comincio il</label><input id="esd${i}" type="date" data-p="exams.${i}.start.date" value="${esc(st.date || '')}"></div>` : ''}
+      <div class="f"><label for="een${i}">Quando finisco</label><select id="een${i}" data-p="exams.${i}.end.mode"><option value="esame" ${(e.end || {}).mode !== 'data' ? 'selected' : ''}>Entro la data ${voc(e).del}</option><option value="data" ${(e.end || {}).mode === 'data' ? 'selected' : ''}>Entro un giorno scelto da me</option></select></div>
+      ${(e.end || {}).mode === 'data' ? `<div class="f"><label for="eed${i}">Finisco il</label><input id="eed${i}" type="date" data-p="exams.${i}.end.date" max="${esc(E.addDays(e.date, -1))}" value="${esc(e.end.date || '')}"></div>` : ''}</div>
+    ${gapNote(e)}
+    <details><summary>Altre opzioni</summary><div class="row"><div class="f">${lab('er' + i, 'Priorità', 'prio')}<select id="er${i}" data-p="exams.${i}.priority">${Object.entries(PRIO).map(([k, v]) => `<option value="${k}" ${e.priority === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div><div class="f">${lab('eb' + i, 'Giorni cuscinetto', 'buffer')}<input id="eb${i}" type="number" min="0" max="10" data-n data-p="exams.${i}.buffer" value="${esc(e.buffer)}"></div></div>
+    <div class="row"><div class="f">${lab('eo' + i, 'Ordine degli argomenti', 'order')}<select id="eo${i}" data-p="exams.${i}.order"><option value="libro" ${e.order !== 'peso' ? 'selected' : ''}>Come nel libro</option><option value="peso" ${e.order === 'peso' ? 'selected' : ''}>Prima quelli che pesano di più</option></select></div></div>
     <details ${e.pause && e.pause.from ? 'open' : ''}><summary>Piano a fasi: una pausa voluta</summary>
       <p class="small mute">${HELP.phases}</p>
       <div class="row"><div class="f"><label for="ea${i}">Pausa dal</label><input id="ea${i}" type="date" data-p="exams.${i}.pause.from" value="${esc((e.pause || {}).from || '')}"></div><div class="f"><label for="ez${i}">al</label><input id="ez${i}" type="date" data-p="exams.${i}.pause.to" value="${esc((e.pause || {}).to || '')}"></div></div></details>
@@ -758,7 +782,7 @@ const ACTS = {
   wizExam: () => startWizard('exam'),
   wcancel: () => { wiz = null; render(); },
   wpick: b => { let v = b.dataset.v; if (/^\d+$/.test(v)) v = +v; wSet(b.dataset.w, v); if (b.dataset.w === 'exam.kind') { wiz.D.exam.test = E.testsFor(v)[0]; if (v !== 'singolo') applyPreset(wiz.D.exam, ''); } if (b.dataset.w === 'exam.kind' || b.dataset.w === 'exam.cfu' || b.dataset.w === 'exam.test') wiz.D.exam.depth = E.suggestDepth(wiz.D.exam); wiz.err = ''; const s = wizSteps()[wiz.step]; if (s.auto) wiz.step++; render(); },
-  wnext: () => { const st = wizSteps(), s = st[wiz.step]; wiz.err = s.ok ? s.ok() : ''; if (wiz.err) return render(); if (s.last) return wFinish(); wiz.step++; if (wiz.step === 3) wiz.D.exam.depth = E.suggestDepth(wiz.D.exam); render(); window.scrollTo(0, 0); },
+  wnext: () => { const st = wizSteps(), s = st[wiz.step]; wiz.err = s.ok ? s.ok() : ''; if (wiz.err) return render(); if (s.last) return wFinish(); wiz.step++; if (wizSteps()[wiz.step].help === 'depth') wiz.D.exam.depth = E.suggestDepth(wiz.D.exam); render(); window.scrollTo(0, 0); },
   wmethod: b => { const m = wiz.D.exam.methods, k = b.dataset.k; m[k] = k === 'lettura1' ? m[k] === false : !m[k]; wiz.err = ''; render(); },
   wback: () => { wiz.err = ''; wiz.step--; render(); },
   waddMat: () => { wiz.D.exam.materials.push({ id: 'm' + uid(), kind: 'appunti', title: '', difficulty: 2, pages: '', slideType: 'complete', chapters: [] }); render(); },

@@ -141,8 +141,15 @@
     return (K.familiarity[exam.familiarity || 3]) * K.pace[profile.readSlow || 'no'] * (+exam.calib || 1);
   }
 
+  // Ultimo giorno di studio: un giorno scelto dallo studente (prima della prova) oppure la prova meno i giorni cuscinetto.
+  function deadlineOf(exam) {
+    const en = exam.end || {};
+    if (en.mode === 'data' && en.date && en.date < exam.date) return en.date;
+    return addDays(exam.date, -(+exam.buffer || 0) - 1);
+  }
+
   function window_(exam, from) {
-    const deadline = addDays(exam.date, -(+exam.buffer || 0) - 1);
+    const deadline = deadlineOf(exam);
     let start = from;
     const st = exam.start || { mode: 'oggi' };
     if (st.mode === 'data' && st.date) start = st.date;
@@ -322,7 +329,7 @@
   function suggestStart(profile, exam, from, log) {
     const e = Object.assign({}, exam, { start: { mode: 'oggi' } });
     const need = tasks(profile, e, from).reduce((s, t) => s + Math.max(0, t.min - ((log || {})[t.id] || {}).planned || 0), 0);
-    const dl = addDays(exam.date, -(+exam.buffer || 0) - 1);
+    const dl = deadlineOf(exam);
     let acc = 0, d = dl;
     while (d >= from && acc < need * 1.25) { acc += capacity(profile, d) * 0.6; d = addDays(d, -1); }
     return d < from ? from : addDays(d, 1);
@@ -377,6 +384,6 @@
     return { n, planned: p, actual: a, ratio: p ? a / p : 1 };
   }
 
-  const api = { K, METHODS, testOf, testsFor, cfuBased, simLabel, ACTIVE_RECALL, ds, pd, addDays, diffDays, dow, tmin, today, suggestDepth, commitmentsOn, freeMinutes, capacity, sessionOf, units, tasks, schedule, suggestStart, remedies, speed, lastPhaseHasRecall };
+  const api = { K, METHODS, testOf, testsFor, deadlineOf, cfuBased, simLabel, ACTIVE_RECALL, ds, pd, addDays, diffDays, dow, tmin, today, suggestDepth, commitmentsOn, freeMinutes, capacity, sessionOf, units, tasks, schedule, suggestStart, remedies, speed, lastPhaseHasRecall };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Engine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

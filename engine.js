@@ -47,15 +47,17 @@
   ];
   const ACTIVE_RECALL = ['ripetizioni', 'flashcard', 'ripassoAttivo', 'esercitazione', 'simulazione'];
 
-  // Tipo di prova scelto dallo studente: esame, verifica o interrogazione.
-  // Dati vecchi senza tipo: a scuola verifica, altrove esame.
+  // Tipo di prova scelto dallo studente, tra quelli possibili per scuola, università o esame singolo.
+  // Dati vecchi o combinazioni impossibili: a scuola verifica, altrove esame.
+  const TESTS_BY_KIND = { scuola: ['verifica', 'interrogazione', 'esame'], uni: ['esame', 'esonero'], singolo: ['esame'] };
+  function testsFor(kind) { return TESTS_BY_KIND[kind] || TESTS_BY_KIND.uni; }
   function testOf(exam) {
-    const t = exam && exam.test;
-    return t === 'esame' || t === 'verifica' || t === 'interrogazione' ? t : (exam && exam.kind === 'scuola' ? 'verifica' : 'esame');
+    const t = exam && exam.test, ok = testsFor(exam && exam.kind);
+    return ok.includes(t) ? t : ok[0];
   }
   // La profondità consigliata ha una base solo per gli esami universitari (CFU).
   function cfuBased(exam) { return exam.kind === 'uni' && testOf(exam) === 'esame' && +exam.cfu > 0; }
-  function simLabel(exam) { return { esame: "Simulazione d'esame", verifica: 'Verifica di prova', interrogazione: 'Interrogazione simulata' }[testOf(exam)]; }
+  function simLabel(exam) { return { esame: "Simulazione d'esame", esonero: "Simulazione dell'esonero", verifica: 'Verifica di prova', interrogazione: 'Interrogazione simulata' }[testOf(exam)]; }
 
   function suggestDepth(exam) {
     if (!cfuBased(exam)) return 3;
@@ -375,6 +377,6 @@
     return { n, planned: p, actual: a, ratio: p ? a / p : 1 };
   }
 
-  const api = { K, METHODS, testOf, cfuBased, simLabel, ACTIVE_RECALL, ds, pd, addDays, diffDays, dow, tmin, today, suggestDepth, commitmentsOn, freeMinutes, capacity, sessionOf, units, tasks, schedule, suggestStart, remedies, speed, lastPhaseHasRecall };
+  const api = { K, METHODS, testOf, testsFor, cfuBased, simLabel, ACTIVE_RECALL, ds, pd, addDays, diffDays, dow, tmin, today, suggestDepth, commitmentsOn, freeMinutes, capacity, sessionOf, units, tasks, schedule, suggestStart, remedies, speed, lastPhaseHasRecall };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Engine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

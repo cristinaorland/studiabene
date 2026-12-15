@@ -145,9 +145,9 @@ footer{color:var(--mute);font-size:14px}
 <main id="app"><div class="band"><div class="wrap"><p>Caricamento del piano…</p></div></div></main>
 <footer class="sitefoot"><div class="wrap"><p>StudiaBene funziona tutto nel tuo browser: nessun account, nessun dato inviato a noi. <a href="privacy.html">Informativa privacy</a></p></div></footer>
 <div id="toast" class="toast" hidden role="status"></div>
-<script src="engine.js?v=3"></script>
-<script src="sample.js?v=3"></script>
-<script src="presets.js?v=3"></script>
+<script src="engine.js?v=4"></script>
+<script src="sample.js?v=4"></script>
+<script src="presets.js?v=4"></script>
 <script>
 {
 const E = window.Engine;
@@ -286,11 +286,12 @@ function doneForm(p, d) {
 }
 
 // Se il browser ha ancora in memoria un engine.js vecchio, completa le funzioni mancanti invece di bloccarsi.
-if (!E.testOf) E.testOf = e => { const t = e && e.test; return t === 'esame' || t === 'verifica' || t === 'interrogazione' ? t : (e && e.kind === 'scuola' ? 'verifica' : 'esame'); };
+if (!E.testsFor) E.testsFor = k => ({ scuola: ['verifica', 'interrogazione', 'esame'], uni: ['esame', 'esonero'], singolo: ['esame'] })[k] || ['esame', 'esonero'];
+if (!E.testOf || !E.testsFor('uni').includes('esonero') || E.testOf({ kind: 'singolo', test: 'verifica' }) !== 'esame') E.testOf = e => { const ok = E.testsFor(e && e.kind); return ok.includes(e && e.test) ? e.test : ok[0]; };
 if (!E.cfuBased) E.cfuBased = e => e.kind === 'uni' && E.testOf(e) === 'esame' && +e.cfu > 0;
-if (!E.simLabel) E.simLabel = e => ({ esame: "Simulazione d'esame", verifica: 'Verifica di prova', interrogazione: 'Interrogazione simulata' })[E.testOf(e)];
+if (!E.simLabel || !E.simLabel({ kind: 'uni', test: 'esonero' })) E.simLabel = e => ({ esame: "Simulazione d'esame", esonero: "Simulazione dell'esonero", verifica: 'Verifica di prova', interrogazione: 'Interrogazione simulata' })[E.testOf(e)];
 // ---------- parole per tipo di prova (esame, verifica, interrogazione) ----------
-const TESTW = { esame: ['esame', 'esami', false, 'Esame'], verifica: ['verifica', 'verifiche', true, 'Verifica'], interrogazione: ['interrogazione', 'interrogazioni', true, 'Interr.'] };
+const TESTW = { esame: ['esame', 'esami', false, 'Esame'], esonero: ['esonero', 'esoneri', false, 'Esonero'], verifica: ['verifica', 'verifiche', true, 'Verifica'], interrogazione: ['interrogazione', 'interrogazioni', true, 'Interr.'] };
 function vocOf(n, pl, f, short) {
   const v = /^[aeiou]/.test(n), cap = x => x[0].toUpperCase() + x.slice(1);
   return { n, N: cap(n), pl, Pl: cap(pl), short, o: f ? 'a' : 'o',
@@ -300,7 +301,8 @@ function vocOf(n, pl, f, short) {
 function voc(e) { const t = E.testOf(e), w = TESTW[t]; return Object.assign(vocOf(w[0], w[1], w[2], w[3]), { t }); }
 // parola per l'insieme delle prove: se sono tutte dello stesso tipo usa quello, altrimenti "prove"
 function vocAll() { const ts = [...new Set(((S && S.exams) || []).map(E.testOf))]; return ts.length === 1 ? voc({ test: ts[0] }) : vocOf('prova', 'prove', true, 'Prova'); }
-const TEST_OPTS = [['esame', 'Esame'], ['verifica', 'Verifica'], ['interrogazione', 'Interrogazione']];
+const TEST_NAMES = { esame: 'Esame', esonero: 'Esonero (prova intermedia)', verifica: 'Verifica', interrogazione: 'Interrogazione' };
+const testOpts = kind => E.testsFor(kind).map(k => [k, TEST_NAMES[k]]);
 
 // ---------- esami frequenti (presets.js) e programma ----------
 const PRE = window.PRESETS || [];
@@ -366,7 +368,7 @@ function wizSteps() {
   const D = wiz.D, e = D.exam, p = D.profile, sug = E.suggestDepth(e);
   const st = [
     { q: 'Per cosa studi?', body: () => `<div class="opts">${choice('exam.kind', 'scuola', e.kind, 'Scuola')}${choice('exam.kind', 'uni', e.kind, 'Università')}${choice('exam.kind', 'singolo', e.kind, 'Esame singolo')}</div>`, auto: true },
-    { q: 'Che cosa prepari?', body: () => `<div class="opts small3">${TEST_OPTS.map(([k, t]) => choice('exam.test', k, E.testOf(e), t)).join('')}</div>` + (e.kind === 'singolo' ? `<div class="f"><label for="w_preset">Quale esame?</label>${presetSelect('w_preset', 'data-wpreset', e)}</div>${presetInfo(e)}` : '') + (e.kind === 'singolo' && e.preset ? '' : wIn('exam.name', e.name, e.kind === 'scuola' ? 'Materia' : 'Nome', 'text', 'placeholder="' + (e.kind === 'scuola' ? 'Es. Storia' : e.kind === 'uni' ? 'Es. Diritto privato' : 'Es. Certificazione di inglese') + '" autocomplete="off"')) + `<div class="row">${wIn('exam.date', e.date, 'Data ' + voc(e).del, 'date', 'min="' + E.addDays(E.today(), 1) + '"')}${e.kind === 'uni' && E.testOf(e) === 'esame' ? wIn('exam.cfu', e.cfu, 'CFU', 'number', 'min="1" max="30"') : ''}</div>`,
+    { q: 'Che cosa prepari?', body: () => (testOpts(e.kind).length > 1 ? `<div class="opts${testOpts(e.kind).length === 3 ? ' small3' : ''}">${testOpts(e.kind).map(([k, t]) => choice('exam.test', k, E.testOf(e), t)).join('')}</div>` : '') + (e.kind === 'singolo' ? `<div class="f"><label for="w_preset">Quale esame?</label>${presetSelect('w_preset', 'data-wpreset', e)}</div>${presetInfo(e)}` : '') + (e.kind === 'singolo' && e.preset ? '' : wIn('exam.name', e.name, e.kind === 'scuola' ? 'Materia' : 'Nome', 'text', 'placeholder="' + (e.kind === 'scuola' ? 'Es. Storia' : e.kind === 'uni' ? 'Es. Diritto privato' : 'Es. Certificazione di inglese') + '" autocomplete="off"')) + `<div class="row">${wIn('exam.date', e.date, 'Data ' + voc(e).del, 'date', 'min="' + E.addDays(E.today(), 1) + '"')}${e.kind === 'uni' && E.testOf(e) === 'esame' ? wIn('exam.cfu', e.cfu, 'CFU', 'number', 'min="1" max="30"') : ''}</div>`,
       ok: () => !e.name.trim() ? 'Scrivi il nome.' : !e.date || e.date <= E.today() ? 'Scegli una data futura.' : '' },
     { q: 'Cosa devi studiare?', body: () => e.materials.map((m, j) => `<div class="mat"><div class="opts small3">${['libro', 'appunti', 'slide'].map(k => choice('exam.materials.' + j + '.kind', k, m.kind, { libro: 'Libro', appunti: 'Appunti', slide: 'Slide' }[k])).join('')}</div>
         <div class="row">${wIn('exam.materials.' + j + '.pages', m.pages, m.kind === 'slide' ? 'Quante slide?' : 'Quante pagine?', 'number', 'min="1"')}<div class="f"><div class="lab"><label for="wd${j}">Il testo è</label>${help('diff')}<select id="wd${j}" data-w="exam.materials.${j}.difficulty" data-n>${DIFF.map((t, k) => `<option value="${k + 1}" ${+m.difficulty === k + 1 ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
@@ -600,7 +602,7 @@ function examForm(e, i) {
       <div class="f"><label for="ed${i}">Data ${voc(e).del}</label><input id="ed${i}" type="date" data-p="exams.${i}.date" value="${esc(e.date)}"></div>
       <div class="f"><label for="ek${i}">Per cosa studi</label><select id="ek${i}" data-p="exams.${i}.kind"><option value="scuola" ${e.kind === 'scuola' ? 'selected' : ''}>Scuola</option><option value="uni" ${e.kind === 'uni' ? 'selected' : ''}>Università</option><option value="singolo" ${e.kind === 'singolo' ? 'selected' : ''}>Esame singolo</option></select></div>
       ${e.kind === 'singolo' ? `<div class="f"><label for="epr${i}">Quale esame</label>${presetSelect('epr' + i, 'data-preset="' + i + '"', e)}</div>` : ''}
-      <div class="f"><label for="et${i}">Tipo di prova</label><select id="et${i}" data-p="exams.${i}.test">${TEST_OPTS.map(([k, t]) => `<option value="${k}" ${E.testOf(e) === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      ${testOpts(e.kind).length > 1 ? `<div class="f"><label for="et${i}">Tipo di prova</label><select id="et${i}" data-p="exams.${i}.test">${testOpts(e.kind).map(([k, t]) => `<option value="${k}" ${E.testOf(e) === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>` : ''}
       ${e.kind === 'uni' && E.testOf(e) === 'esame' ? `<div class="f"><label for="ec${i}">CFU</label><input id="ec${i}" type="number" min="1" data-n data-p="exams.${i}.cfu" value="${esc(e.cfu)}"></div>` : ''}</div>
     <div class="row"><div class="f">${lab('ep' + i, 'Profondità', 'depth')}<select id="ep${i}" data-n data-p="exams.${i}.depth">${[1, 2, 3, 4, 5].map(v => `<option value="${v}" ${+e.depth === v ? 'selected' : ''}>${v}${v === sug && E.cfuBased(e) ? ' · consigliata' : ''}</option>`).join('')}</select></div>
       <div class="f">${lab('ef' + i, 'Familiarità con la materia', 'fam')}<select id="ef${i}" data-n data-p="exams.${i}.familiarity">${Object.entries(FAM).map(([k, v]) => `<option value="${k}" ${+e.familiarity === +k ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div>
@@ -755,7 +757,7 @@ const ACTS = {
   newPlan: () => startWizard('new'),
   wizExam: () => startWizard('exam'),
   wcancel: () => { wiz = null; render(); },
-  wpick: b => { let v = b.dataset.v; if (/^\d+$/.test(v)) v = +v; wSet(b.dataset.w, v); if (b.dataset.w === 'exam.kind') { wiz.D.exam.test = v === 'scuola' ? 'verifica' : 'esame'; if (v !== 'singolo') applyPreset(wiz.D.exam, ''); } if (b.dataset.w === 'exam.kind' || b.dataset.w === 'exam.cfu' || b.dataset.w === 'exam.test') wiz.D.exam.depth = E.suggestDepth(wiz.D.exam); wiz.err = ''; const s = wizSteps()[wiz.step]; if (s.auto) wiz.step++; render(); },
+  wpick: b => { let v = b.dataset.v; if (/^\d+$/.test(v)) v = +v; wSet(b.dataset.w, v); if (b.dataset.w === 'exam.kind') { wiz.D.exam.test = E.testsFor(v)[0]; if (v !== 'singolo') applyPreset(wiz.D.exam, ''); } if (b.dataset.w === 'exam.kind' || b.dataset.w === 'exam.cfu' || b.dataset.w === 'exam.test') wiz.D.exam.depth = E.suggestDepth(wiz.D.exam); wiz.err = ''; const s = wizSteps()[wiz.step]; if (s.auto) wiz.step++; render(); },
   wnext: () => { const st = wizSteps(), s = st[wiz.step]; wiz.err = s.ok ? s.ok() : ''; if (wiz.err) return render(); if (s.last) return wFinish(); wiz.step++; if (wiz.step === 3) wiz.D.exam.depth = E.suggestDepth(wiz.D.exam); render(); window.scrollTo(0, 0); },
   wmethod: b => { const m = wiz.D.exam.methods, k = b.dataset.k; m[k] = k === 'lettura1' ? m[k] === false : !m[k]; wiz.err = ''; render(); },
   wback: () => { wiz.err = ''; wiz.step--; render(); },
